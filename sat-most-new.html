@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAT Mastery Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --apprentice: #cf0a2c; --guru: #882d9e; --master: #294ddb; 
+            --enlightened: #0093dd; --burned: #434343;
+            --primary: #1e3a8a;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1200px; margin: auto; background: white; padding: 40px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        
+        header { text-align: center; margin-bottom: 40px; }
+        header h1 { margin: 0; color: var(--primary); font-size: 2.5rem; }
+        
+        .section-header { background: var(--primary); color: white; padding: 10px 20px; border-radius: 8px; margin: 25px 0 15px 0; }
+        .category-title { font-weight: bold; color: #4a5568; margin: 15px 0 5px 0; font-size: 1.1rem; border-left: 4px solid var(--primary); padding-left: 10px; }
+
+        .topic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(450px, 1fr)); gap: 20px; }
+        .topic-card { background: #fff; border: 1px solid #e2e8f0; padding: 20px; border-radius: 10px; height: fit-content; }
+        
+        .topic-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f4f8; }
+        .topic-name { font-size: 0.95rem; flex: 1; padding-right: 15px; }
+        
+        .badge { padding: 5px 10px; border-radius: 6px; color: white; font-weight: bold; font-size: 11px; white-space: nowrap; }
+        .lvl-1 { background: #a0aec0; } .lvl-2 { background: #48bb78; } .lvl-3 { background: #4299e1; } .lvl-4 { background: #ed64a1; } .lvl-5 { background: #9f7aea; }
+        
+        .controls button { width: 30px; height: 30px; cursor: pointer; border: none; border-radius: 50%; margin-left: 5px; font-weight: bold; transition: 0.2s; }
+        .btn-correct { background: #48bb78; color: white; } .btn-correct:hover { background: #38a169; }
+        .btn-incorrect { background: #f56565; color: white; } .btn-incorrect:hover { background: #e53e3e; }
+
+        /* Vocab Section */
+        .vocab-box { margin-top: 50px; border-top: 3px solid #eee; padding-top: 30px; }
+        .vocab-form { display: flex; gap: 15px; margin-bottom: 25px; }
+        input { flex: 1; padding: 12px; border: 2px solid #e2e8f0; border-radius: 8px; font-size: 1rem; }
+        .vocab-table { width: 100%; border-collapse: collapse; background: white; }
+        .vocab-table th, .vocab-table td { padding: 15px; text-align: left; border-bottom: 1px solid #edf2f7; }
+        .srs-pill { padding: 4px 12px; border-radius: 20px; color: white; font-size: 11px; font-weight: bold; text-transform: uppercase; }
+
+        /* Sync Box */
+        .sync-panel { background: #ebf8ff; border: 1px solid #bee3f8; padding: 20px; border-radius: 10px; margin-top: 40px; }
+        textarea { width: 100%; height: 80px; margin: 15px 0; border: 1px solid #cbd5e0; border-radius: 5px; padding: 10px; font-family: monospace; }
+        .sync-btns button { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-right: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Digital SAT Learning System</h1>
+        <p>Interactive Topic Leveling & WaniKani Vocabulary SRS</p>
+    </header>
+
+    <div class="topic-grid">
+        <div class="topic-card">
+            <div class="section-header">READING & WRITING</div>
+            <div id="rw-content"></div>
+        </div>
+        <div class="topic-card">
+            <div class="section-header">MATHEMATICS</div>
+            <div id="math-content"></div>
+        </div>
+    </div>
+
+    <div class="vocab-box">
+        <h2 style="color: var(--primary)">Vocabulary Level Progression</h2>
+        <div class="vocab-form">
+            <input type="text" id="wordInput" placeholder="Add a new word to Apprentice level...">
+            <button onclick="addWord()" class="btn-correct" style="border-radius:8px; width:auto; padding:0 30px">Add Word</button>
+        </div>
+        
+        <canvas id="vocabChart" height="80"></canvas>
+
+        <table class="vocab-table">
+            <thead>
+                <tr>
+                    <th>Word</th>
+                    <th>SRS Stage</th>
+                    <th>Next Review Interval</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="vocabBody"></tbody>
+        </table>
+    </div>
+
+    <div class="sync-panel">
+        <h3>Share Progress with Parents</h3>
+        <p>Your progress is saved locally. To sync with a parent's device, click <b>Export</b> and send them the code.</p>
+        <div class="sync-btns">
+            <button onclick="exportData()" style="background:#4299e1; color:white">Export Progress Code</button>
+            <button onclick="importData()" style="background:#edf2f7; color:#2d3748">Import Code</button>
+        </div>
+        <textarea id="syncArea" placeholder="Paste progress code here to import..."></textarea>
+    </div>
+</div>
+
+<script>
+// ALL TOPICS MAPPED FROM YOUR LIST
+const ALL_DATA = {
+    "Reading & Writing": {
+        "Information and Ideas": ["Command of Evidence (Textual)", "Command of Evidence (Quantitative)", "Central Ideas and Details", "Inferences"],
+        "Craft and Structure": ["Words in Context", "Text Structure and Purpose", "Cross-Text Connections"],
+        "Expression of Ideas": ["Transitions", "Rhetorical Synthesis"],
+        "Standard English Conventions": ["Boundaries", "Form, Structure, and Sense"]
+    },
+    "Mathematics": {
+        "Algebra": ["Solving linear equations and inequalities", "Linear equation word problems", "Linear relationship word problems", "Graphs of linear equations and functions", "Solving systems of linear equations", "Systems of linear equations word problems", "Linear inequality word problems", "Graphs of linear systems and inequalities"],
+        "Problem Solving and Data Analysis": ["Ratios, rates, and proportions", "Unit conversion", "Percentages", "Center, spread, and shape of distributions", "Data representations", "Scatterplots", "Linear and exponential growth", "Probability and relative frequency", "Data inferences", "Evaluating statistical claims"],
+        "Advanced Math": ["Factoring quadratic and polynomial expressions", "Radicals and rational exponents", "Operations with polynomials", "Operations with rational expressions", "Nonlinear functions", "Isolating quantities", "Solving quadratic equations", "Linear and quadratic systems", "Radical, rational, and absolute value equations", "Quadratic and exponential word problems", "Quadratic graphs", "Exponential graphs", "Polynomial and other nonlinear graphs"],
+        "Geometry and Trigonometry": ["Area and volume", "Congruence, similarity, and angle relationships", "Right triangle trigonometry", "Circle theorems", "Unit circle trigonometry", "Circle equations"]
+    }
+};
+
+const SRS_STAGES = ["Apprentice", "Guru", "Master", "Enlightened", "Burned"];
+const SRS_COLORS = ["#cf0a2c", "#882d9e", "#294ddb", "#0093dd", "#434343"];
+const SRS_WAIT = ["2 Days", "4 Days", "6 Days", "8 Days", "Complete"];
+
+let state = { topics: {}, vocab: [] };
+
+function init() {
+    const saved = localStorage.getItem('sat_mastery_v2');
+    if (saved) {
+        state = JSON.parse(saved);
+    } else {
+        // Initialize all topics at Level 1
+        Object.values(ALL_DATA).forEach(sec => {
+            Object.values(sec).forEach(cat => {
+                cat.forEach(topic => { state.topics[topic] = { lvl: 1, streak: 0 }; });
+            });
+        });
+    }
+    render();
+}
+
+function save() {
+    localStorage.setItem('sat_mastery_v2', JSON.stringify(state));
+    updateChart();
+}
+
+function handleTopic(name, correct) {
+    let t = state.topics[name];
+    if (correct) {
+        t.streak++;
+        if (t.streak >= t.lvl && t.lvl < 5) {
+            t.lvl++;
+            t.streak = 0;
+        }
+    } else {
+        t.lvl = Math.max(1, t.lvl - 1);
+        t.streak = 0;
+    }
+    save(); render();
+}
+
+function addWord() {
+    const val = document.getElementById('wordInput').value;
+    if (!val) return;
+    state.vocab.push({ word: val, stage: 0 });
+    document.getElementById('wordInput').value = '';
+    save(); render();
+}
+
+function promoteWord(idx) {
+    if (state.vocab[idx].stage < 4) state.vocab[idx].stage++;
+    save(); render();
+}
+
+function render() {
+    // Render Sections
+    document.getElementById('rw-content').innerHTML = buildSectionHTML("Reading & Writing");
+    document.getElementById('math-content').innerHTML = buildSectionHTML("Mathematics");
+
+    // Render Vocab
+    const vBody = document.getElementById('vocabBody');
+    vBody.innerHTML = '';
+    state.vocab.forEach((w, i) => {
+        vBody.innerHTML += `
+            <tr>
+                <td><b>${w.word}</b></td>
+                <td><span class="srs-pill" style="background:${SRS_COLORS[w.stage]}">${SRS_STAGES[w.stage]}</span></td>
+                <td>${SRS_WAIT[w.stage]}</td>
+                <td>${w.stage < 4 ? `<button onclick="promoteWord(${i})" class="btn-correct" style="width:auto; padding:5px 15px">Correct</button>` : '✓'}</td>
+            </tr>`;
+    });
+    updateChart();
+}
+
+function buildSectionHTML(sectionName) {
+    let html = '';
+    for (let cat in ALL_DATA[sectionName]) {
+        html += `<div class="category-title">${cat}</div>`;
+        ALL_DATA[sectionName][cat].forEach(t => {
+            const d = state.topics[t] || { lvl: 1, streak: 0 };
+            html += `
+                <div class="topic-item">
+                    <div class="topic-name">${t}</div>
+                    <div class="controls">
+                        <span class="badge lvl-${d.lvl}">Lvl ${d.lvl}</span>
+                        <button onclick="handleTopic('${t}', true)" class="btn-correct">✓</button>
+                        <button onclick="handleTopic('${t}', false)" class="btn-incorrect">✗</button>
+                    </div>
+                </div>`;
+        });
+    }
+    return html;
+}
+
+let chart;
+function updateChart() {
+    const counts = [0,0,0,0,0];
+    state.vocab.forEach(w => counts[w.stage]++);
+    const ctx = document.getElementById('vocabChart').getContext('2d');
+    if (chart) chart.destroy();
+    chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: SRS_STAGES,
+            datasets: [{ label: 'Words', data: counts, backgroundColor: SRS_COLORS }]
+        },
+        options: { scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+    });
+}
+
+function exportData() {
+    const code = btoa(JSON.stringify(state));
+    document.getElementById('syncArea').value = code;
+    navigator.clipboard.writeText(code);
+    alert("Code copied! Text this code to your parents.");
+}
+
+function importData() {
+    try {
+        const code = document.getElementById('syncArea').value;
+        state = JSON.parse(atob(code));
+        save(); render();
+        alert("Success! Progress imported.");
+    } catch(e) { alert("Invalid code."); }
+}
+
+init();
+</script>
+
+</body>
+</html>
